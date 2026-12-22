@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1130">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Skyline Todo">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Skyline Todo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --glass: rgba(14, 20, 42, 0.38);
+    --glass-strong: rgba(14, 20, 42, 0.55);
+    --line: rgba(255, 255, 255, 0.18);
+    --text: #ffffff;
+    --muted: rgba(255, 255, 255, 0.72);
+    --accent: #7cc4ff;
+    --danger: #ff8a8a;
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: #0b1230;
+    overflow-x: hidden;
+  }
+  button, input { font: inherit; color: inherit; }
+
+  /* ---------- Background scene ---------- */
+  #scene { position: fixed; inset: 0; overflow: hidden; z-index: 0; }
+  #scene > * { position: absolute; inset: 0; }
+  #sky { transition: background 2s linear; }
+  #wallpaper { background-size: cover; background-position: center; opacity: 0; transition: opacity .8s; }
+  #tint { background: rgb(4, 7, 28); opacity: 0; transition: opacity 2s linear; pointer-events: none; }
+  #gloom { background: linear-gradient(#5d6677, #8a93a3); opacity: 0; transition: opacity 2s; }
+  #fog { opacity: 0; transition: opacity 2s;
+    background: linear-gradient(to top, rgba(225,230,238,.85), rgba(225,230,238,.35) 55%, rgba(225,230,238,.1)); }
+  #flash { background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .7s ease-out; }
+  @keyframes flash { 0%{opacity:0} 8%{opacity:.75} 16%{opacity:.1} 24%{opacity:.6} 100%{opacity:0} }
+
+  #stars { transition: opacity 3s linear; }
+  .star { position: absolute; border-radius: 50%; background: #fff; animation: twinkle 3s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+
+  #orbs { transition: opacity 2s; }
+  #sun, #moon {
+    position: absolute; width: 110px; height: 110px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    left: 50%; top: 120%; opacity: 0;
+    transition: left 2s linear, top 2s linear, opacity 2s linear;
+  }
+  #sun {
+    background: radial-gradient(circle at 40% 40%, #fffbe0, #ffd84d 55%, #ffae2b);
+    box-shadow: 0 0 60px 20px rgba(255, 214, 90, .55), 0 0 160px 70px rgba(255, 170, 60, .3);
+    animation: sunPulse 5s ease-in-out infinite;
+  }
+  @keyframes sunPulse { 50% { box-shadow: 0 0 80px 30px rgba(255, 214, 90, .65), 0 0 200px 95px rgba(255, 170, 60, .35); } }
+  #moon {
+    width: 90px; height: 90px;
+    background: radial-gradient(circle at 35% 35%, #ffffff, #dfe6f5 60%, #b9c3da);
+    box-shadow: 0 0 40px 10px rgba(210, 225, 255, .4), 0 0 120px 40px rgba(170, 195, 255, .18);
+  }
+  #moon::before, #moon::after {
+    content: ""; position: absolute; border-radius: 50%; background: rgba(150, 162, 190, .45);
+  }
+  #moon::before { width: 20px; height: 20px; left: 52px; top: 22px; }
+  #moon::after  { width: 13px; height: 13px; left: 24px; top: 52px; }
+
+  .cloud {
+    position: absolute; left: 0; width: 260px; height: 80px; border-radius: 80px;
+    background: #fff; filter: blur(10px);
+    animation: drift linear infinite;
+    transition: background 2s, opacity 2s;
+  }
+  .cloud::before, .cloud::after { content: ""; position: absolute; background: inherit; border-radius: 50%; }
+  .cloud::before { width: 120px; height: 120px; left: 35px; top: -55px; }
+  .cloud::after  { width: 150px; height: 150px; left: 105px; top: -80px; }
+  @keyframes drift { from { transform: translateX(-340px) scale(var(--s, 1)); } to { transform: translateX(calc(100vw + 340px)) scale(var(--s, 1)); } }
+
+  #fx { width: 100%; height: 100%; pointer-events: none; }
+
+  /* ---------- App ---------- */
+  #app { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 22px 18px 60px; }
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .28);
+  }
+  .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .chip {
+    background: var(--glass); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    transition: background .2s, transform .15s;
+  }
+  .chip:hover { background: var(--glass-strong); transform: translateY(-1px); }
+  .chip[hidden] { display: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 640px) { .top { grid-template-columns: 1fr; } }
+  .card { padding: 20px 22px; }
+  .greet { font-size: 15px; color: var(--muted); margin: 0 0 4px; }
+  .clock { font-size: 52px; font-weight: 300; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .clock small { font-size: 18px; margin-left: 6px; color: var(--muted); }
+  .date { margin-top: 6px; color: var(--muted); font-size: 14px; }
+  .phase { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+  /* weather card */
+  .wx-main { display: flex; align-items: center; gap: 14px; }
+  .wx-temp { font-size: 46px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+  .wx-desc { font-size: 15px; margin-top: 4px; }
+  .wx-place { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .wx-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .wx-meta b { color: var(--text); font-weight: 600; }
+  .wx-msg { font-size: 14px; color: var(--muted); }
+  .city-form { display: flex; gap: 8px; margin-top: 12px; }
+  .city-form input {
+    flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px;
+    background: rgba(255,255,255,.12); border: 1px solid var(--line);
+  }
+  .city-form input::placeholder, .add input::placeholder { color: rgba(255,255,255,.6); }
+  .city-form button { padding: 9px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.18); cursor: pointer; }
+
+  /* animated weather icon */
+  .ic { position: relative; width: 84px; height: 84px; flex: none; }
+  .ic > * { position: absolute; }
+  .ic-sun { width: 44px; height: 44px; border-radius: 50%; left: 20px; top: 20px;
+    background: radial-gradient(circle at 40% 40%, #fff7c2, #ffd23f 60%, #ffab1f);
+    box-shadow: 0 0 18px rgba(255, 205, 70, .8); }
+  .ic-rays { inset: 4px; border-radius: 50%; animation: spin 14s linear infinite;
+    background: repeating-conic-gradient(rgba(255, 214, 80, .95) 0 6deg, transparent 6deg 45deg);
+    -webkit-mask: radial-gradient(circle, transparent 29px, #000 30px, #000 37px, transparent 38px);
+            mask: radial-gradient(circle, transparent 29px, #000 30px, #000 37px, transparent 38px); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ic-moon { width: 44px; height: 44px; border-radius: 50%; left: 20px; top: 18px;
+    box-shadow: inset -12px -4px 0 0 #e9eefc; transform: rotate(-20deg);
+    filter: drop-shadow(0 0 8px rgba(210, 225, 255, .7)); animation: bob 5s ease-in-out infinite; }
+  .ic.small-orb .ic-sun, .ic.small-orb .ic-moon { left: 34px; top: 6px; transform-origin: center; scale: .75; }
+  .ic.small-orb .ic-rays { inset: -4px -4px 22px 22px; scale: .75; }
+  .ic-cloud { width: 58px; height: 24px; left: 8px; top: 42px; border-radius: 20px; background: #f4f7fb;
+    animation: bob 4s ease-in-out infinite; filter: drop-shadow(0 4px 6px rgba(0,0,0,.2)); }
+  .ic-cloud::before, .ic-cloud::after { content: ""; position: absolute; background: inherit; border-radius: 50%; }
+  .ic-cloud::before { width: 24px; height: 24px; left: 8px; top: -11px; }
+  .ic-cloud::after { width: 32px; height: 32px; left: 22px; top: -18px; }
+  .ic-cloud.dark { background: #aab4c4; }
+  @keyframes bob { 50% { translate: 0 -4px; } }
+  .ic-drop { width: 3px; height: 10px; border-radius: 3px; background: #8fd0ff; top: 66px; animation: drop 0.9s linear infinite; }
+  @keyframes drop { from { translate: 0 -4px; opacity: 1; } to { translate: -4px 14px; opacity: 0; } }
+  .ic-flake { width: 6px; height: 6px; border-radius: 50%; background: #fff; top: 66px; animation: flake 2s linear infinite; }
+  @keyframes flake { from { translate: 0 -4px; opacity: 1; } 50% { translate: 3px 6px; } to { translate: -2px 16px; opacity: 0; } }
+  .ic-bolt { left: 30px; top: 60px; width: 14px; height: 22px; background: #ffe066;
+    clip-path: polygon(55% 0, 0 58%, 42% 58%, 30% 100%, 100% 38%, 58% 38%, 80% 0);
+    animation: bolt 2.4s steps(1) infinite; }
+  @keyframes bolt { 0%, 100% { opacity: 0; } 10%, 18%, 30% { opacity: 1; } 14%, 24% { opacity: .2; } 40% { opacity: 0; } }
+  .ic-fog { left: 10px; width: 60px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.8); animation: fogmove 3s ease-in-out infinite; }
+  @keyframes fogmove { 50% { translate: 8px 0; } }
+
+  /* todos */
+  .todo-card { padding: 22px; }
+  .todo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .todo-head h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  .count { font-size: 13px; color: var(--muted); }
+  .add { display: flex; gap: 10px; }
+  .add input {
+    flex: 1; min-width: 0; padding: 13px 16px; border-radius: 14px; font-size: 16px;
+    background: rgba(255,255,255,.12); border: 1px solid var(--line);
+  }
+  .add button {
+    padding: 0 20px; border-radius: 14px; border: 0; cursor: pointer; font-weight: 600;
+    background: linear-gradient(135deg, #6fb8ff, #8f7dff); color: #fff;
+    box-shadow: 0 6px 18px rgba(110, 150, 255, .45); transition: transform .15s, filter .15s;
+  }
+  .add button:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  .filters { display: flex; gap: 6px; margin: 16px 0 10px; align-items: center; flex-wrap: wrap; }
+  .filters button { background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--muted); }
+  .filters button:hover { color: var(--text); }
+  .filters button[aria-pressed="true"] { background: rgba(255,255,255,.16); border-color: var(--line); color: var(--text); }
+  .filters .spacer { flex: 1; }
+  ul#list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .item {
+    display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px;
+    background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); border-radius: 14px;
+    animation: pop .25s ease-out; transition: background .2s;
+  }
+  .item:hover { background: rgba(255,255,255,.14); }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+  .check {
+    appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0;
+    border-radius: 50%; border: 2px solid rgba(255,255,255,.7); cursor: pointer; display: grid; place-items: center;
+    transition: background .2s, border-color .2s;
+  }
+  .check:checked { background: #5fd08a; border-color: #5fd08a; }
+  .check:checked::after { content: ""; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.35; }
+  .item.done .text { text-decoration: line-through; color: rgba(255,255,255,.6); }
+  .edit-input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 10px; font-size: 16px; background: rgba(255,255,255,.16); border: 1px solid var(--accent); }
+  .icon-btn { flex: none; width: 34px; height: 34px; border-radius: 10px; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; opacity: .75; transition: background .2s, opacity .2s; }
+  .icon-btn:hover { background: rgba(255,255,255,.16); opacity: 1; }
+  .icon-btn.del:hover { color: var(--danger); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 10px 14px; font-size: 15px; }
+
+  /* ---------- Phone layout ---------- */
+  button, input, .item { -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 640px) {
+    #app {
+      padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+               calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    }
+    .toolbar { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
+    .toolbar::-webkit-scrollbar { display: none; }
+    .chip { flex: none; padding: 10px 14px; }
+    .glass { border-radius: 20px; }
+    .top { gap: 12px; margin-bottom: 12px; }
+    .card { padding: 16px 18px; }
+    .clock { font-size: 42px; }
+    .phase { margin-top: 6px; }
+    .wx-temp { font-size: 40px; }
+    .wx-meta { margin-top: 10px; gap: 6px 14px; }
+
+    /* tasks: the add bar moves to the bottom and stays within thumb reach */
+    .todo-card { padding: 16px; display: flex; flex-direction: column; }
+    .todo-head { margin-bottom: 8px; }
+    .filters { order: 1; margin: 0 0 10px; }
+    .filters { gap: 2px; }
+    .filters button { padding: 9px 10px; }
+    #list { order: 2; }
+    .add {
+      order: 3; position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2;
+      margin-top: 12px; padding: 8px; border-radius: 18px;
+      background: rgba(14, 20, 42, .78); border: 1px solid var(--line);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    }
+    .add input { padding: 12px 14px; }
+    .item { padding: 8px 4px 8px 12px; gap: 8px; }
+    .check { width: 26px; height: 26px; }
+    .icon-btn { width: 44px; height: 44px; opacity: .9; }
+    .icon-btn svg { width: 19px; height: 19px; }
+    #sun, #moon { scale: .7; }
+    .cloud { zoom: .7; }
+  }
+
+  .no-motion .star, .no-motion .cloud, .no-motion #sun, .no-motion .ic *, .no-motion .item { animation: none !important; }
+</style>
+</head>
+<body>
+
+<div id="scene" aria-hidden="true">
+  <div id="sky"></div>
+  <div id="stars"></div>
+  <div id="orbs"><div id="sun"></div><div id="moon"></div></div>
+  <div id="wallpaper"></div>
+  <div id="tint"></div>
+  <div id="gloom"></div>
+  <div id="clouds"></div>
+  <div id="fog"></div>
+  <canvas id="fx"></canvas>
+  <div id="flash"></div>
+</div>
+
+<main id="app">
+  <div class="toolbar">
+    <button class="chip" id="motionBtn" title="Turn background animations on or off"></button>
+    <button class="chip" id="unitBtn" title="Switch temperature unit">°C</button>
+    <button class="chip" id="bgBtn">Set wallpaper</button>
+    <button class="chip" id="bgClear" hidden>Remove wallpaper</button>
+    <input type="file" id="bgFile" accept="image/*" hidden>
+  </div>
+
+  <section class="top">
+    <div class="glass card">
+      <p class="greet" id="greet"></p>
+      <div class="clock" id="clock"></div>
+      <div class="date" id="date"></div>
+      <div class="phase" id="phase"></div>
+    </div>
+    <div class="glass card" id="wx" aria-live="polite">
+      <div class="wx-msg">Finding your location…</div>
+    </div>
+  </section>
+
+  <section class="glass todo-card">
+    <div class="todo-head">
+      <h1>My tasks</h1>
+      <span class="count" id="count"></span>
+    </div>
+    <form class="add" id="addForm">
+      <input id="newTodo" type="text" placeholder="What needs to be done?" autocomplete="off" maxlength="300" aria-label="New task">
+      <button type="submit">Add</button>
+    </form>
+    <div class="filters" id="filters">
+      <button data-f="all" aria-pressed="true">All</button>
+      <button data-f="active" aria-pressed="false">Active</button>
+      <button data-f="done" aria-pressed="false">Completed</button>
+      <span class="spacer"></span>
+      <button id="clearDone">Clear completed</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let reduceMotion = store.get('motionOff', false);   // animations are on unless switched off here
+
+/* =====================================================
+   TODOS (create / read / update / delete)
+   ===================================================== */
+let todos = store.get('todos', []);
+let filter = 'all';
+let editingId = null;
+
+const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+
+function saveTodos() { store.set('todos', todos); }
+
+function renderTodos() {
+  const list = $('list');
+  list.textContent = '';
+  const shown = todos.filter(t => filter === 'all' || (filter === 'done') === t.done);
+
+  if (!shown.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = todos.length === 0 ? 'Nothing here yet. Add your first task above.'
+      : filter === 'done' ? 'No completed tasks yet.' : 'All caught up.';
+    list.append(li);
+  }
+
+  for (const t of shown) {
+    const li = document.createElement('li');
+    li.className = 'item' + (t.done ? ' done' : '');
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.className = 'check'; cb.checked = t.done;
+    cb.setAttribute('aria-label', 'Mark "' + t.text + '" as ' + (t.done ? 'not done' : 'done'));
+    cb.addEventListener('change', () => { t.done = cb.checked; saveTodos(); renderTodos(); });
+    li.append(cb);
+
+    if (editingId === t.id) {
+      const inp = document.createElement('input');
+      inp.className = 'edit-input'; inp.value = t.text; inp.maxLength = 300;
+      inp.setAttribute('aria-label', 'Edit task');
+      let finished = false;
+      const finish = save => {
+        if (finished) return;
+        finished = true;
+        const v = inp.value.trim();
+        if (save && v) t.text = v;
+        editingId = null; saveTodos(); renderTodos();
+      };
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') finish(true);
+        else if (e.key === 'Escape') finish(false);
+      });
+      inp.addEventListener('blur', () => finish(true));
+      li.append(inp);
+      setTimeout(() => { inp.focus(); inp.select(); });
+    } else {
+      const span = document.createElement('span');
+      span.className = 'text'; span.textContent = t.text;
+      span.title = 'Double-click to edit';
+      span.addEventListener('dblclick', () => { editingId = t.id; renderTodos(); });
+      li.append(span);
+
+      const edit = document.createElement('button');
+      edit.className = 'icon-btn'; edit.innerHTML = ICON_EDIT;
+      edit.setAttribute('aria-label', 'Edit task'); edit.title = 'Edit';
+      edit.addEventListener('click', () => { editingId = t.id; renderTodos(); });
+      li.append(edit);
+    }
+
+    const del = document.createElement('button');
+    del.className = 'icon-btn del'; del.innerHTML = ICON_DEL;
+    del.setAttribute('aria-label', 'Delete task'); del.title = 'Delete';
+    del.addEventListener('mousedown', e => e.preventDefault()); // don't trigger edit blur-save first
+    del.addEventListener('click', () => {
+      todos = todos.filter(x => x.id !== t.id);
+      if (editingId === t.id) editingId = null;
+      saveTodos(); renderTodos();
+    });
+    li.append(del);
+    list.append(li);
+  }
+
+  const left = todos.filter(t => !t.done).length;
+  $('count').textContent = todos.length ? left + ' of ' + todos.length + ' left' : '';
+  $('clearDone').style.visibility = todos.some(t => t.done) ? 'visible' : 'hidden';
+}
+
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = $('newTodo');
+  const text = inp.value.trim();
+  if (!text) return;
+  todos.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), text, done: false });
+  inp.value = '';
+  saveTodos(); renderTodos();
+});
+$('filters').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll('#filters button[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  renderTodos();
+});
+$('clearDone').addEventListener('click', () => { todos = todos.filter(t => !t.done); saveTodos(); renderTodos(); });
+renderTodos();
+
+/* =====================================================
+   WALLPAPER (stored in IndexedDB so large images fit)
+   ===================================================== */
+let hasWallpaper = false;
+let wallpaperUrl = null;
+
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('skyline-todo', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbOp(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('kv', mode);
+    const req = fn(tx.objectStore('kv'));
+    tx.oncomplete = () => { db.close(); res(req.result); };
+    tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+  });
+}
+function showWallpaper(blob) {
+  if (wallpaperUrl) URL.revokeObjectURL(wallpaperUrl);
+  wallpaperUrl = blob ? URL.createObjectURL(blob) : null;
+  hasWallpaper = !!blob;
+  const el = $('wallpaper');
+  el.style.backgroundImage = blob ? 'url("' + wallpaperUrl + '")' : '';
+  el.style.opacity = blob ? 1 : 0;
+  $('bgClear').hidden = !blob;
+  $('bgBtn').textContent = blob ? 'Change wallpaper' : 'Set wallpaper';
+  updateSky();
+}
+$('bgBtn').addEventListener('click', () => $('bgFile').click());
+$('bgFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { alert('Please choose an image file.'); return; }
+  showWallpaper(file);
+  try { await idbOp('readwrite', s => s.put(file, 'wallpaper')); }
+  catch { alert('The wallpaper is set for now, but it could not be saved for next time.'); }
+});
+$('bgClear').addEventListener('click', async () => {
+  showWallpaper(null);
+  try { await idbOp('readwrite', s => s.delete('wallpaper')); } catch {}
+});
+
+/* =====================================================
+   DAY / NIGHT SKY (driven by the system clock)
+   ===================================================== */
+let sunrise = 6, sunset = 18;          // hours; replaced by real values once weather loads
+let wxType = 'clear';
+
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const NIGHT = ['#040716', '#0a1130', '#1a1f4a'].map(hex);
+const DAWN  = ['#1b2350', '#5b4b8a', '#e58f6e'].map(hex);
+const RISE  = ['#4a79b8', '#f2a97c', '#ffd6a0'].map(hex);
+const DAY   = ['#1f6fd6', '#58a6ee', '#b5dcff'].map(hex);
+const GOLD  = ['#3a5fa8', '#f08a5d', '#ffc27a'].map(hex);
+const DUSK  = ['#1c1f55', '#6a3d7d', '#d9667a'].map(hex);
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function nowHours() { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; }
+
+function skyColors(t) {
+  const mid = Math.min(2, (sunset - sunrise) / 3);
+  const frames = [
+    [0, NIGHT], [sunrise - 1.5, NIGHT], [sunrise - 0.5, DAWN], [sunrise + 0.5, RISE], [sunrise + mid, DAY],
+    [sunset - mid, DAY], [sunset - 0.5, GOLD], [sunset + 0.5, DUSK], [sunset + 1.5, NIGHT], [24, NIGHT]
+  ].map(([h, c]) => [clamp(h, 0, 24), c]);
+  for (let i = 0; i < frames.length - 1; i++) {
+    const [h1, c1] = frames[i], [h2, c2] = frames[i + 1];
+    if (t >= h1 && t <= h2) {
+      const k = h2 === h1 ? 0 : (t - h1) / (h2 - h1);
+      return c1.map((c, j) => 'rgb(' + c.map((v, n) => Math.round(v + (c2[j][n] - v) * k)).join(',') + ')');
+    }
+  }
+  return NIGHT.map(c => 'rgb(' + c.join(',') + ')');
+}
+function nightness(t) {
+  if (t < sunrise - 1 || t > sunset + 1) return 1;
+  if (t < sunrise + 0.5) return 1 - (t - (sunrise - 1)) / 1.5;
+  if (t > sunset - 0.5) return (t - (sunset - 0.5)) / 1.5;
+  return 0;
+}
+function phaseName(t) {
+  if (t < sunrise - 1 || t > sunset + 1) return 'Night';
+  if (t < sunrise + 0.75) return 'Sunrise';
+  if (t > sunset - 0.75) return 'Sunset';
+  if (t < 12) return 'Morning';
+  if (t < 16.5) return 'Afternoon';
+  return 'Evening';
+}
+const fmtHour = h => {
+  const d = new Date(); d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+const isDaytime = () => { const t = nowHours(); return t >= sunrise && t <= sunset; };
+
+function updateSky() {
+  const t = nowHours();
+  const [c1, c2, c3] = skyColors(t);
+  $('sky').style.background = 'linear-gradient(to bottom,' + c1 + ',' + c2 + ' 55%,' + c3 + ')';
+
+  const n = nightness(t);
+  const overcast = ['cloudy', 'rain', 'storm', 'snow', 'fog', 'drizzle'].includes(wxType);
+  $('stars').style.opacity = hasWallpaper ? 0 : n * (overcast ? 0.25 : 1);
+  $('orbs').style.opacity = hasWallpaper ? 0 : (overcast ? 0.35 : 1);
+  // with a custom wallpaper, night is shown by dimming the photo
+  $('tint').style.opacity = hasWallpaper ? 0.12 + n * 0.5 : 0;
+  $('clouds').style.filter = 'brightness(' + (1 - n * 0.62).toFixed(2) + ')';
+  $('clouds').style.opacity = 1 - n * 0.35;
+
+  // sun travels an arc from sunrise to sunset, the moon from sunset to sunrise
+  const sun = $('sun'), moon = $('moon');
+  const dayLen = sunset - sunrise;
+  const p = (t - sunrise) / dayLen;
+  const place = (el, k) => {
+    el.style.left = (8 + 84 * k) + '%';
+    el.style.top = (82 - Math.sin(Math.PI * k) * 66) + '%';
+  };
+  if (p >= -0.05 && p <= 1.05) { place(sun, p); sun.style.opacity = 1; } else sun.style.opacity = 0;
+  const nightLen = 24 - dayLen;
+  const q = (t >= sunset ? t - sunset : t + 24 - sunset) / nightLen;
+  if (q >= 0 && q <= 1) { place(moon, q); moon.style.opacity = clamp(n * 1.2, 0, 1); } else moon.style.opacity = 0;
+
+  $('phase').textContent = phaseName(t) + ' · sunrise ' + fmtHour(sunrise) + ' · sunset ' + fmtHour(sunset);
+}
+
+function updateClock() {
+  const d = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const m = time.match(/^(.*?)(\s?[AaPp]\.?[Mm]\.?)$/);
+  const clock = $('clock');
+  clock.textContent = m ? m[1] : time;
+  if (m) { const s = document.createElement('small'); s.textContent = m[2].trim(); clock.append(s); }
+  $('date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const h = d.getHours();
+  $('greet').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 21 ? 'Good evening' : 'Good night';
+}
+
+// stars
+(() => {
+  const box = $('stars');
+  for (let i = 0; i < 130; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const size = Math.random() * 2 + 1;
+    s.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + Math.random() * 100 + '%;top:' + Math.random() * 75 +
+      '%;animation-delay:-' + Math.random() * 3 + 's;animation-duration:' + (2 + Math.random() * 3) + 's';
+    box.append(s);
+  }
+})();
+
+/* =====================================================
+   WEATHER EFFECTS (clouds, rain, snow, lightning, fog)
+   ===================================================== */
+const canvas = $('fx'), ctx = canvas.getContext('2d');
+let W = 0, H = 0, particles = [], fxMode = 'none', flashTimer = null;
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+function setParticles(mode, count) {
+  fxMode = mode;
+  if (reduceMotion) count = Math.round(count / 6);
+  particles = [];
+  for (let i = 0; i < count; i++) particles.push(newParticle(true));
+}
+function newParticle(anywhere) {
+  const snow = fxMode === 'snow';
+  return {
+    x: Math.random() * (W + 200) - 100,
+    y: anywhere ? Math.random() * H : -20,
+    v: snow ? 0.6 + Math.random() * 1.4 : 9 + Math.random() * 8,
+    r: snow ? 1.2 + Math.random() * 2.6 : 10 + Math.random() * 14,
+    a: Math.random() * Math.PI * 2,
+    o: 0.35 + Math.random() * 0.5
+  };
+}
+function frame() {
+  ctx.clearRect(0, 0, W, H);
+  if (fxMode === 'rain') {
+    ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+    for (const p of particles) {
+      ctx.strokeStyle = 'rgba(205,225,255,' + p.o * 0.7 + ')';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.r * 0.18, p.y + p.r); ctx.stroke();
+      p.y += p.v; p.x -= p.v * 0.18;
+      if (p.y > H) Object.assign(p, newParticle(false));
+    }
+  } else if (fxMode === 'snow') {
+    for (const p of particles) {
+      ctx.fillStyle = 'rgba(255,255,255,' + p.o + ')';
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      p.a += 0.02; p.y += p.v; p.x += Math.sin(p.a) * 0.7;
+      if (p.y > H + 5) Object.assign(p, newParticle(false));
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function setClouds(count, dark) {
+  const box = $('clouds');
+  box.textContent = '';
+  for (let i = 0; i < count; i++) {
+    const c = document.createElement('div');
+    c.className = 'cloud';
+    const dur = 60 + Math.random() * 80;
+    c.style.cssText = 'top:' + (4 + Math.random() * 42) + '%;--s:' + (0.6 + Math.random() * 1.1).toFixed(2) +
+      ';opacity:' + (dark ? 0.75 : 0.55 + Math.random() * 0.3) + ';background:' + (dark ? '#8d96a6' : '#ffffff') +
+      ';animation-duration:' + dur + 's;animation-delay:-' + Math.random() * dur + 's';
+    if (reduceMotion) c.style.left = (Math.random() * 90 - 5) + '%';   // no drifting: spread them out instead
+    box.append(c);
+  }
+}
+function scheduleFlash(on) {
+  clearTimeout(flashTimer);
+  if (!on || reduceMotion) return;
+  flashTimer = setTimeout(() => {
+    const f = $('flash');
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    scheduleFlash(true);
+  }, 3500 + Math.random() * 7000);
+}
+
+function applyWeatherScene(type, code) {
+  wxType = type;
+  const cfg = {
+    clear:   { clouds: code === 1 ? 2 : 0, gloom: 0 },
+    partly:  { clouds: 4, gloom: 0 },
+    cloudy:  { clouds: 9, gloom: 0.3 },
+    fog:     { clouds: 4, gloom: 0.25, fog: 1 },
+    drizzle: { clouds: 7, gloom: 0.3, dark: true, fx: ['rain', 90] },
+    rain:    { clouds: 9, gloom: 0.42, dark: true, fx: ['rain', code === 65 || code === 82 ? 420 : 240] },
+    snow:    { clouds: 7, gloom: 0.28, fx: ['snow', code === 75 || code === 86 ? 260 : 150] },
+    storm:   { clouds: 10, gloom: 0.55, dark: true, fx: ['rain', 420], flash: true }
+  }[type];
+  setClouds(cfg.clouds, !!cfg.dark);
+  $('gloom').style.opacity = cfg.gloom;
+  $('fog').style.opacity = cfg.fog || 0;
+  if (cfg.fx) setParticles(cfg.fx[0], cfg.fx[1]); else setParticles('none', 0);
+  scheduleFlash(!!cfg.flash);
+  updateSky();
+}
+
+/* =====================================================
+   WEATHER DATA (Open-Meteo, no API key needed)
+   ===================================================== */
+let unit = store.get('unit', 'C');
+let lastWx = null;
+
+function describe(code) {
+  if (code === 0) return ['Clear sky', 'clear'];
+  if (code === 1) return ['Mainly clear', 'clear'];
+  if (code === 2) return ['Partly cloudy', 'partly'];
+  if (code === 3) return ['Overcast', 'cloudy'];
+  if (code === 45 || code === 48) return ['Fog', 'fog'];
+  if (code >= 51 && code <= 55) return ['Drizzle', 'drizzle'];
+  if (code === 56 || code === 57) return ['Freezing drizzle', 'drizzle'];
+  if (code >= 61 && code <= 65) return [['Light rain', 'Rain', 'Heavy rain'][(code - 61) / 2] || 'Rain', 'rain'];
+  if (code === 66 || code === 67) return ['Freezing rain', 'rain'];
+  if (code >= 71 && code <= 75) return [['Light snow', 'Snow', 'Heavy snow'][(code - 71) / 2] || 'Snow', 'snow'];
+  if (code === 77) return ['Snow grains', 'snow'];
+  if (code >= 80 && code <= 82) return ['Rain showers', 'rain'];
+  if (code === 85 || code === 86) return ['Snow showers', 'snow'];
+  if (code === 95) return ['Thunderstorm', 'storm'];
+  if (code === 96 || code === 99) return ['Thunderstorm with hail', 'storm'];
+  return ['Unknown', 'cloudy'];
+}
+function iconHtml(type) {
+  const orb = isDaytime() ? '<div class="ic-rays"></div><div class="ic-sun"></div>' : '<div class="ic-moon"></div>';
+  const drops = [18, 34, 50].map((x, i) => '<div class="ic-drop" style="left:' + x + 'px;animation-delay:-' + i * 0.3 + 's"></div>').join('');
+  const flakes = [18, 34, 50].map((x, i) => '<div class="ic-flake" style="left:' + x + 'px;animation-delay:-' + i * 0.6 + 's"></div>').join('');
+  switch (type) {
+    case 'clear':   return '<div class="ic">' + orb + '</div>';
+    case 'partly':  return '<div class="ic small-orb">' + orb + '<div class="ic-cloud"></div></div>';
+    case 'cloudy':  return '<div class="ic"><div class="ic-cloud dark" style="left:22px;top:30px;scale:.8"></div><div class="ic-cloud"></div></div>';
+    case 'fog':     return '<div class="ic"><div class="ic-cloud" style="top:30px"></div><div class="ic-fog" style="top:62px"></div><div class="ic-fog" style="top:72px;animation-delay:-1.5s"></div></div>';
+    case 'drizzle':
+    case 'rain':    return '<div class="ic"><div class="ic-cloud dark" style="top:36px"></div>' + drops + '</div>';
+    case 'snow':    return '<div class="ic"><div class="ic-cloud" style="top:36px"></div>' + flakes + '</div>';
+    case 'storm':   return '<div class="ic"><div class="ic-cloud dark" style="top:34px"></div><div class="ic-bolt"></div>' + drops.replace(/ic-drop" style="left:34px/, 'ic-drop" style="display:none;left:34px') + '</div>';
+  }
+  return '<div class="ic"></div>';
+}
+const toUnit = c => Math.round(unit === 'C' ? c : c * 9 / 5 + 32);
+
+function renderWeather() {
+  if (!lastWx) return;
+  const { cur, place, hi, lo } = lastWx;
+  const [label, type] = describe(cur.weather_code);
+  const box = $('wx');
+  box.innerHTML = '<div class="wx-main">' + iconHtml(type) +
+    '<div><div class="wx-temp"></div><div class="wx-desc"></div><div class="wx-place"></div></div></div><div class="wx-meta"></div>';
+  box.querySelector('.wx-temp').textContent = toUnit(cur.temperature_2m) + '°' + unit;
+  box.querySelector('.wx-desc').textContent = label;
+  box.querySelector('.wx-place').textContent = place;
+  const meta = box.querySelector('.wx-meta');
+  const add = (k, v) => { const s = document.createElement('span'); const b = document.createElement('b'); b.textContent = v; s.append(k + ' ', b); meta.append(s); };
+  add('Feels', toUnit(cur.apparent_temperature) + '°');
+  if (hi != null) add('High / low', toUnit(hi) + '° / ' + toUnit(lo) + '°');
+  add('Humidity', Math.round(cur.relative_humidity_2m) + '%');
+  add('Wind', Math.round(cur.wind_speed_10m) + ' km/h');
+}
+
+function weatherMessage(msg) {
+  const box = $('wx');
+  box.textContent = '';
+  const p = document.createElement('div'); p.className = 'wx-msg'; p.textContent = msg;
+  const form = document.createElement('form'); form.className = 'city-form';
+  form.innerHTML = '<input type="text" placeholder="Enter a city instead" aria-label="City" required><button type="submit">Go</button>';
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = form.querySelector('input').value.trim();
+    if (!name) return;
+    p.textContent = 'Searching…';
+    try {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(name));
+      const hit = (await r.json()).results?.[0];
+      if (!hit) { p.textContent = 'Could not find "' + name + '". Try another city.'; return; }
+      const place = [hit.name, hit.country].filter(Boolean).join(', ');
+      store.set('manualPlace', { lat: hit.latitude, lon: hit.longitude, place });
+      loadWeather(hit.latitude, hit.longitude, place);
+    } catch { p.textContent = 'Search failed. Check your internet connection.'; }
+  });
+  box.append(p, form);
+}
+
+const hoursOf = iso => { const m = /T(\d\d):(\d\d)/.exec(iso || ''); return m ? +m[1] + m[2] / 60 : null; };
+
+async function loadWeather(lat, lon, knownPlace) {
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m' +
+      '&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+
+    const sr = hoursOf(data.daily?.sunrise?.[0]), ss = hoursOf(data.daily?.sunset?.[0]);
+    if (sr != null && ss != null && ss - sr > 1) { sunrise = sr; sunset = ss; }
+
+    let place = knownPlace;
+    if (!place) {
+      try {
+        const g = await (await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lon + '&localityLanguage=en')).json();
+        place = [g.city || g.locality, g.principalSubdivision || g.countryName].filter(Boolean).join(', ');
+      } catch {}
+    }
+    lastWx = {
+      cur: data.current, place: place || 'Your location',
+      hi: data.daily?.temperature_2m_max?.[0], lo: data.daily?.temperature_2m_min?.[0]
+    };
+    renderWeather();
+    applyWeatherScene(describe(data.current.weather_code)[1], data.current.weather_code);
+  } catch {
+    if (!lastWx) weatherMessage('Could not load the weather. Check your internet connection.');
+  }
+}
+
+function locate() {
+  const fallback = why => {
+    const saved = store.get('manualPlace', null);
+    if (saved) loadWeather(saved.lat, saved.lon, saved.place);
+    else weatherMessage(why);
+  };
+  if (!navigator.geolocation) return fallback('Location is not available in this browser.');
+  navigator.geolocation.getCurrentPosition(
+    pos => loadWeather(pos.coords.latitude.toFixed(3), pos.coords.longitude.toFixed(3)),
+    err => fallback(err.code === 1 ? 'Location permission was denied.' : 'Could not get your location.'),
+    { timeout: 12000, maximumAge: 10 * 60 * 1000 }
+  );
+}
+
+function applyMotion() {
+  document.documentElement.classList.toggle('no-motion', reduceMotion);
+  $('motionBtn').textContent = 'Animations: ' + (reduceMotion ? 'off' : 'on');
+}
+applyMotion();
+$('motionBtn').addEventListener('click', () => {
+  reduceMotion = !reduceMotion;
+  store.set('motionOff', reduceMotion);
+  applyMotion();
+  if (lastWx) applyWeatherScene(describe(lastWx.cur.weather_code)[1], lastWx.cur.weather_code);
+});
+
+$('unitBtn').textContent = '°' + unit;
+$('unitBtn').addEventListener('click', () => {
+  unit = unit === 'C' ? 'F' : 'C';
+  store.set('unit', unit);
+  $('unitBtn').textContent = '°' + unit;
+  renderWeather();
+});
+
+/* =====================================================
+   START
+   ===================================================== */
+updateClock(); updateSky();
+setInterval(updateClock, 1000);
+setInterval(() => { updateSky(); renderWeatherIconIfPhaseChanged(); }, 30 * 1000);
+let wasDay = isDaytime();
+function renderWeatherIconIfPhaseChanged() {
+  const d = isDaytime();
+  if (d !== wasDay) { wasDay = d; renderWeather(); }
+}
+idbOp('readonly', s => s.get('wallpaper')).then(blob => { if (blob) showWallpaper(blob); }).catch(() => {});
+locate();
+setInterval(locate, 15 * 60 * 1000);
+
+// installable + works offline when served over http(s)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+})();
+</script>
+</body>
+</html>
